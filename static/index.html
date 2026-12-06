@@ -1,0 +1,1765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SKYBOT DESK — PH Domestic Reservations</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Work+Sans:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg: #FAFAF8;
+      --surface: #FFFFFF;
+      --ink: #1B2A4A;
+      --muted: #6B7280;
+      --accent: #F59E0B;
+      --success: #059669;
+      --error: #DC2626;
+      --border: #E5E7EB;
+      --font-display: 'Sora', sans-serif;
+      --font-body: 'Work Sans', sans-serif;
+      --radius: 6px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-body);
+      background-color: #edf1f4;
+      color: var(--ink);
+      border-top: 3px solid var(--ink);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .chat-widget {
+      width: 100%;
+      max-width: 920px;
+      height: calc(100vh - 3px);
+      height: calc(100dvh - 3px);
+      box-shadow: 0 0 32px rgba(27, 42, 74, 0.08);
+      background-color: var(--bg);
+      display: flex;
+      flex-direction: column;
+      padding: 0 20px;
+    }
+
+    /* Header — Same --bg as page, no bar */
+    .chat-header {
+      background-color: var(--bg);
+      padding: 20px 0 12px 0;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand h1 {
+      font-family: var(--font-display);
+      font-size: clamp(18px, 3vw, 26px);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink);
+    }
+
+    .brand span {
+      font-family: var(--font-body);
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--muted);
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .state-label {
+      font-family: var(--font-display);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .btn-reset {
+      font-family: var(--font-display);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      color: var(--muted);
+      background: none;
+      border: none;
+      cursor: pointer;
+      transition: color 0.1s linear;
+    }
+
+    .btn-reset:hover {
+      color: var(--ink);
+    }
+
+    button:focus-visible {
+      outline: 3px solid #3264a2;
+      outline-offset: 2px;
+    }
+
+    .auth-panel {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+      gap: 8px;
+      align-items: center;
+      padding: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      box-shadow: 0 4px 14px rgba(27, 42, 74, 0.05);
+    }
+
+    .auth-intro {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .auth-title {
+      font: 600 12px var(--font-display);
+      color: var(--ink);
+    }
+
+    .auth-help {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .auth-panel input {
+      min-width: 0;
+      padding: 11px 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font: inherit;
+      border-radius: 4px;
+      color: var(--ink);
+    }
+
+    .auth-panel input:focus,
+    .chat-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.15);
+      outline: none;
+    }
+
+    .auth-panel button {
+      padding: 11px 14px;
+      border: 1px solid var(--ink);
+      border-radius: 4px;
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
+      font: 600 11px var(--font-display);
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .auth-panel button:hover {
+      background: var(--ink);
+      color: var(--surface);
+    }
+
+    .auth-panel button:disabled {
+      opacity: 0.55;
+      cursor: wait;
+    }
+
+    #loginBtn {
+      background: var(--ink);
+      color: var(--surface);
+    }
+
+    .auth-status {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 18px;
+      font-size: 12px;
+    }
+
+    .auth-panel.is-authenticated {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+    }
+
+    .auth-panel.is-authenticated .auth-intro,
+    .auth-panel.is-authenticated #usernameInput,
+    .auth-panel.is-authenticated #passwordInput,
+    .auth-panel.is-authenticated label[for="usernameInput"],
+    .auth-panel.is-authenticated label[for="passwordInput"],
+    .auth-panel.is-authenticated #registerBtn,
+    .auth-panel.is-authenticated #loginBtn {
+      display: none;
+    }
+
+    .auth-panel.is-authenticated .auth-status {
+      width: auto;
+      min-height: 0;
+    }
+
+    .logout-btn {
+      padding: 6px 0;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font: 600 10px var(--font-display);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .logout-btn:hover {
+      color: var(--error);
+    }
+
+    .auth-status::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .auth-status.logged-in {
+      color: var(--success);
+    }
+
+    .auth-status.logged-in::before {
+      background: var(--success);
+    }
+
+    .auth-status.error {
+      color: var(--error);
+    }
+
+    .auth-status.error::before {
+      background: var(--error);
+    }
+
+    /* Route Row — Plain text links separated by · */
+    .quick-bar {
+      background-color: var(--bg);
+      padding: 16px 0;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .quick-label {
+      width: 100%;
+      margin-bottom: 5px;
+      color: var(--muted);
+      font: 600 10px var(--font-display);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .route-link {
+      font-family: var(--font-body);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 6px 12px;
+      cursor: pointer;
+      transition: color 0.1s linear, border-color 0.1s linear;
+    }
+
+    .route-link:hover {
+      border-color: var(--ink);
+    }
+
+    .route-link.active {
+      background: var(--ink);
+      color: var(--surface);
+    }
+
+    .route-sep {
+      display: none;
+    }
+
+    /* Chat Area */
+    .chat-messages {
+      flex: 1;
+      background-color: var(--bg);
+      padding: 28px 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .message-row {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+    }
+
+    .message-row.user {
+      align-items: flex-end;
+    }
+
+    .message-row.bot {
+      align-items: flex-start;
+    }
+
+    .sender-label {
+      font-family: var(--font-display);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    /* Bot message: no bubble, 3px left border in #F59E0B */
+    .message-row.bot .bot-content {
+      border-left: 3px solid var(--accent);
+      padding-left: 12px;
+      font-family: var(--font-body);
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--ink);
+      max-width: 640px;
+      word-wrap: break-word;
+    }
+
+    /* User message: right-aligned flat #1B2A4A block */
+    .message-row.user .user-content {
+      background-color: var(--ink);
+      color: var(--surface);
+      padding: 10px 14px;
+      border-radius: var(--radius);
+      font-family: var(--font-body);
+      font-size: 14px;
+      line-height: 1.45;
+      max-width: 80%;
+      word-wrap: break-word;
+    }
+
+    .timestamp {
+      font-family: var(--font-body);
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    /* Fare Tier Selector Bar above Flight Results */
+    .fare-tier-bar {
+      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-family: var(--font-body);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Flight Search Results — Flat Rows */
+    .flights-container {
+      margin-top: 8px;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      border-top: 1px solid var(--border);
+    }
+
+    .flight-card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-top: none;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .flight-card:hover:not(.flight-cancelled) {
+      border-left: 3px solid var(--accent);
+      padding-left: 12px;
+    }
+
+    .fare-chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .fare-chip {
+      font-family: var(--font-display);
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: var(--radius);
+      padding: 5px 10px;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink);
+      cursor: pointer;
+      transition: background-color 0.1s linear, color 0.1s linear;
+    }
+
+    .fare-chip:hover:not(:disabled) {
+      border-color: var(--ink);
+    }
+
+    .fare-chip.selected {
+      background-color: var(--ink);
+      color: var(--surface);
+      border-color: var(--ink);
+    }
+
+    .fare-chip:disabled {
+      background-color: var(--border);
+      color: var(--muted);
+      cursor: not-allowed;
+    }
+
+    .flight-card.flight-cancelled {
+      background-color: var(--bg);
+      cursor: not-allowed;
+      opacity: 0.72;
+    }
+
+    .flight-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .flight-airline {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .flight-number {
+      font-family: var(--font-display);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .flight-cabin {
+      font-family: var(--font-display);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .flight-delayed {
+      font-family: var(--font-body);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--error);
+    }
+
+    .flight-cancelled-badge {
+      font-family: var(--font-display);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--error);
+    }
+
+    .flight-route {
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .flight-meta {
+      font-family: var(--font-body);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .flight-cta {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-shrink: 0;
+    }
+
+    .flight-price {
+      font-family: var(--font-display);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .btn-flat {
+      font-family: var(--font-display);
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      background-color: var(--ink);
+      color: var(--surface);
+      border: none;
+      border-radius: var(--radius);
+      padding: 8px 14px;
+      cursor: pointer;
+      transition: background-color 0.1s linear, color 0.1s linear;
+    }
+
+    .btn-flat:hover:not(:disabled) {
+      background-color: var(--accent);
+      color: var(--ink);
+    }
+
+    .btn-flat:disabled {
+      background-color: var(--border);
+      color: var(--muted);
+      cursor: not-allowed;
+    }
+
+    /* Flat Seat Map Grid (15 rows x 6 cols: A, B, C, D, E, F = 90 seats) */
+    .seat-map-wrapper {
+      margin-top: 12px;
+      max-width: 380px;
+      width: 100%;
+    }
+
+    .seat-map-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 6px;
+      font-family: var(--font-display);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .seat-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 4px;
+    }
+
+    .seat-chip {
+      font-family: var(--font-display);
+      font-size: 12px;
+      font-weight: 500;
+      border-radius: var(--radius);
+      padding: 4px 8px;
+      text-align: center;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink);
+      cursor: pointer;
+      transition: background-color 0.1s linear, color 0.1s linear;
+    }
+
+    .seat-chip:hover:not(:disabled) {
+      border-color: var(--accent);
+    }
+
+    .seat-chip.booked {
+      background-color: var(--border);
+      color: var(--muted);
+      border: none;
+      cursor: not-allowed;
+    }
+
+    .seat-chip.selected {
+      background-color: var(--accent);
+      color: var(--surface);
+      border: 1px solid var(--accent);
+    }
+
+    .seat-legend {
+      display: flex;
+      gap: 12px;
+      margin-top: 6px;
+      font-family: var(--font-body);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* Booking History Flat List */
+    .history-list {
+      margin-top: 10px;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .history-row {
+      display: grid;
+      grid-template-columns: 90px 1fr auto auto;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 4px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+    }
+
+    .history-row:hover .history-ref {
+      color: var(--accent);
+    }
+
+    .history-ref {
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      transition: color 0.1s linear;
+    }
+
+    .history-route {
+      font-family: var(--font-body);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .history-date {
+      font-family: var(--font-body);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .status-text {
+      font-family: var(--font-display);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    .status-text.confirmed {
+      color: var(--success);
+    }
+
+    .status-text.cancelled {
+      color: var(--error);
+    }
+
+    /* Reschedule Diff Card */
+    .diff-card {
+      margin-top: 12px;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      width: 100%;
+    }
+
+    .diff-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+    }
+
+    .diff-title {
+      font-family: var(--font-display);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink);
+    }
+
+    .diff-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+    }
+
+    .diff-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .diff-label {
+      font-family: var(--font-display);
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      color: var(--muted);
+      width: 72px;
+      flex-shrink: 0;
+    }
+
+    .diff-old {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+
+    .diff-arrow {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .diff-new {
+      font-family: var(--font-display);
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    /* Payment Receipt Card */
+    .receipt-card {
+      margin-top: 12px;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--ink);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      max-width: 340px;
+      width: 100%;
+    }
+
+    .receipt-title {
+      font-family: var(--font-display);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+      margin-bottom: 8px;
+    }
+
+    .receipt-line {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-body);
+      font-size: 12px;
+      line-height: 1.65;
+      color: var(--ink);
+    }
+
+    .receipt-line span:first-child {
+      color: var(--muted);
+    }
+
+    .receipt-line span:last-child {
+      font-family: var(--font-display);
+      font-weight: 600;
+    }
+
+    .receipt-line .receipt-success {
+      color: var(--success);
+    }
+
+    /* Booking Confirmation & Expanded Detail Card */
+    .confirmation-card {
+      margin-top: 12px;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--success);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      color: var(--ink);
+      width: 100%;
+      max-width: 460px;
+    }
+
+    .confirmation-card.cancelled-card {
+      border-left-color: var(--error);
+    }
+
+    .confirmation-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+    }
+
+    .confirmation-title {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--success);
+    }
+
+    .confirmation-card.cancelled-card .confirmation-title {
+      color: var(--error);
+    }
+
+    .booking-ref-code {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--ink);
+      letter-spacing: 0.05em;
+    }
+
+    .itinerary-lines {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-family: var(--font-body);
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--ink);
+    }
+
+    .itinerary-primary {
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--ink);
+    }
+
+    .itinerary-meta {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .confirmation-actions {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    /* Confirming / Payment Bar */
+    .confirm-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Typing Indicator */
+    .typing-indicator {
+      border-left: 3px solid var(--accent);
+      padding-left: 12px;
+      font-family: var(--font-display);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    /* Input Area at Bottom */
+    .chat-input-area {
+      padding: 14px 0 20px 0;
+      background-color: var(--bg);
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .chat-input {
+      min-width: 0;
+      font-family: var(--font-body);
+      font-size: 14px;
+      flex: 1;
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background-color: var(--surface);
+      color: var(--ink);
+      outline: none;
+      border-radius: 4px;
+    }
+
+    .chat-input:focus {
+      border-color: var(--ink);
+    }
+
+    .btn-send {
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 600;
+      background-color: var(--ink);
+      color: var(--surface);
+      border: none;
+      border-radius: var(--radius);
+      padding: 10px 20px;
+      cursor: pointer;
+      transition: background-color 0.1s linear, color 0.1s linear;
+    }
+
+    .btn-send:hover:not(:disabled) {
+      background-color: var(--accent);
+      color: var(--ink);
+    }
+
+    .btn-send:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .chat-input:disabled {
+      background: #f3f4f6;
+      cursor: not-allowed;
+    }
+
+    .empty-hint {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 6px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (max-width: 600px) {
+      .quick-bar {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding: 10px 0;
+      }
+      .quick-bar button {
+        flex: none;
+      }
+      .quick-label {
+        display: none;
+      }
+      .chat-header, .brand {
+        align-items: center;
+      }
+      .brand {
+        display: grid;
+        gap: 2px;
+      }
+      .chat-widget {
+        padding: 0 14px;
+      }
+
+      .auth-intro {
+        display: block;
+      }
+
+      .auth-help {
+        display: block;
+        margin-top: 3px;
+      }
+
+      .auth-panel {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .auth-panel button {
+        width: 100%;
+      }
+
+      .auth-status {
+        grid-column: 1 / -1;
+      }
+
+      .flight-card {
+        grid-template-columns: 1fr;
+      }
+      .flight-cta {
+        width: 100%;
+        justify-content: space-between;
+        padding-top: 6px;
+        border-top: 1px solid var(--border);
+      }
+      .history-row {
+        grid-template-columns: 76px 1fr auto;
+      }
+      .history-date {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="chat-widget">
+    <header class="chat-header">
+      <div class="brand">
+        <h1>SKYBOT DESK</h1>
+        <span>PH Domestic Reservations</span>
+      </div>
+      <div class="header-controls">
+        <span id="stateBadge" class="state-label">IDLE</span>
+        <button id="resetBtn" class="btn-reset" type="button">New chat</button>
+      </div>
+    </header>
+
+    <form class="auth-panel">
+      <div class="auth-intro">
+        <span class="auth-title">Start your trip</span>
+        <span class="auth-help">Log in to search, book, and manage reservations.</span>
+      </div>
+      <label class="sr-only" for="usernameInput">Username</label>
+      <input id="usernameInput" type="text" placeholder="Username" autocomplete="username" aria-label="Username" />
+      <label class="sr-only" for="passwordInput">Password</label>
+      <input id="passwordInput" type="password" placeholder="Password (8+ characters)" autocomplete="current-password" aria-label="Password" />
+      <button id="registerBtn" type="button">Create account</button>
+      <button id="loginBtn" type="submit">Log in</button>
+      <span id="authStatus" class="auth-status" role="status" aria-live="polite">Not logged in</span>
+      <button id="logoutBtn" class="logout-btn" type="button" hidden>Sign out</button>
+    </form>
+
+    <nav class="quick-bar" aria-label="Quick routes">
+      <span class="quick-label">Popular actions</span>
+      <button class="route-link" type="button" data-msg="Search flights from MNL to CEB tomorrow">MNL → CEB</button>
+      <span class="route-sep">·</span>
+      <button class="route-link" type="button" data-msg="Search flights from MNL to RTC tomorrow">MNL → RTC</button>
+      <span class="route-sep">·</span>
+      <button class="route-link" type="button" data-msg="Search flights from MNL to PPS tomorrow">MNL → PPS</button>
+      <span class="route-sep">·</span>
+      <button class="route-link" type="button" data-msg="Search flights from CEB to IAO tomorrow">CEB → IAO</button>
+      <span class="route-sep">·</span>
+      <button class="route-link" type="button" data-msg="Search flights from MNL to DAV tomorrow">MNL → DAV</button>
+      <span class="route-sep">·</span>
+      <button class="route-link" type="button" data-msg="Show my bookings">My Bookings</button>
+      <span class="route-sep">·</span>
+      <button class="route-link" type="button" data-msg="I want to change my flight">Change Booking</button>
+      <span class="route-sep">·</span>
+      <button class="route-link" type="button" data-msg="Cancel my booking">Cancel Booking</button>
+    </nav>
+
+    <main id="chatMessages" class="chat-messages" role="log" aria-label="Conversation" aria-live="polite"></main>
+
+    <form id="chatForm" class="chat-input-area">
+      <input
+        id="chatInput"
+        class="chat-input"
+        type="text"
+        placeholder="Log in above to start planning your trip"
+        autocomplete="off"
+        aria-label="Message SkyBot"
+        required
+      />
+      <button id="sendBtn" class="btn-send" type="submit">Send message</button>
+    </form>
+  </div>
+
+  <script>
+    const chatMessages = document.getElementById("chatMessages");
+    const chatForm = document.getElementById("chatForm");
+    const chatInput = document.getElementById("chatInput");
+    const sendBtn = document.getElementById("sendBtn");
+    const stateBadge = document.getElementById("stateBadge");
+    const resetBtn = document.getElementById("resetBtn");
+    const usernameInput = document.getElementById("usernameInput");
+    const passwordInput = document.getElementById("passwordInput");
+    const registerBtn = document.getElementById("registerBtn");
+    const loginBtn = document.getElementById("loginBtn");
+    const logoutBtn = document.getElementById("logoutBtn");
+    const authPanel = document.querySelector(".auth-panel");
+    const authStatus = document.getElementById("authStatus");
+    const routeLinks = document.querySelectorAll(".quick-bar .route-link");
+
+    function generateSessionId() {
+      return "sess_" + Math.random().toString(36).substring(2, 10) + "_" + Date.now().toString(36);
+    }
+
+    let sessionId = sessionStorage.getItem("flight_chat_session_id");
+    if (!sessionId) {
+      sessionId = generateSessionId();
+      sessionStorage.setItem("flight_chat_session_id", sessionId);
+    }
+    let authToken = sessionStorage.getItem("flight_chat_auth_token") || "";
+    let pendingRequest = null;
+
+    function updateAuthStatus(username) {
+      const loggedIn = Boolean(username);
+      authStatus.textContent = loggedIn
+        ? username === "Signed in"
+          ? "Signed in"
+          : `Signed in as ${username}`
+        : "Not logged in";
+      authStatus.classList.toggle("logged-in", loggedIn);
+      authStatus.classList.remove("error");
+      authPanel.classList.toggle("is-authenticated", loggedIn);
+      logoutBtn.hidden = !loggedIn;
+      chatInput.disabled = !loggedIn;
+      sendBtn.disabled = !loggedIn;
+      chatInput.placeholder = loggedIn
+        ? "Try: Search flights from Manila to Cebu tomorrow"
+        : "Log in above to start planning your trip";
+    }
+
+    function showAuthMessage(message, type = "error") {
+      authStatus.textContent = message;
+      authStatus.classList.toggle("error", type === "error");
+      authStatus.classList.toggle("logged-in", type === "success");
+    }
+
+    async function authenticate(path) {
+      const username = usernameInput.value.trim();
+      const password = passwordInput.value;
+      if (!username || !password) {
+        showAuthMessage("Enter your username and password");
+        (!username ? usernameInput : passwordInput).focus();
+        return;
+      }
+      registerBtn.disabled = true;
+      loginBtn.disabled = true;
+      showAuthMessage(path.endsWith("/register") ? "Creating your account..." : "Signing you in...", "success");
+      try {
+        const response = await fetch(path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          showAuthMessage(data.detail || "Authentication failed");
+          return;
+        }
+        if (path.endsWith("/register")) {
+          showAuthMessage("Account created. Log in to continue.", "success");
+          loginBtn.focus();
+          return;
+        }
+        authToken = data.access_token;
+        sessionStorage.setItem("flight_chat_auth_token", authToken);
+        sessionStorage.setItem("flight_chat_username", data.username);
+        updateAuthStatus(data.username);
+        passwordInput.value = "";
+        clearConversation();
+        chatInput.focus();
+      } catch (err) {
+        showAuthMessage("The sign-in service is unavailable. Try again.");
+      } finally {
+        registerBtn.disabled = false;
+        loginBtn.disabled = false;
+      }
+    }
+
+    function formatTime24h() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      return `${hh}:${mm}`;
+    }
+
+    function formatPhp(val) {
+      const num = Number(val || 0);
+      if (Math.abs(num - Math.round(num)) < 0.005) {
+        return "₱" + Math.round(num).toLocaleString("en-PH");
+      }
+      return "₱" + num.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement("div");
+      div.textContent = str == null ? "" : String(str);
+      return div.innerHTML;
+    }
+
+    function formatMarkdownLite(text) {
+      let safe = escapeHtml(text);
+      safe = safe.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      safe = safe.replace(/\*(.+?)\*/g, "<em>$1</em>");
+      safe = safe.replace(/`(.+?)`/g, "<code>$1</code>");
+      safe = safe.replace(/\n/g, "<br>");
+      return safe;
+    }
+
+    function scrollToBottom() {
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    function renderSeatMap(seatMap) {
+      const wrapper = document.createElement("div");
+      wrapper.className = "seat-map-wrapper";
+
+      const allSeats = seatMap.seats || [];
+      const openCount = allSeats.filter((s) => !s.is_booked).length;
+      const totalCount = allSeats.length;
+      const summaryText = seatMap.availability_summary || `${openCount} of ${totalCount} seats available`;
+
+      const header = document.createElement("div");
+      header.className = "seat-map-header";
+      header.innerHTML = `<span>${escapeHtml(seatMap.flight_number)} SEAT MAP</span><span>${escapeHtml(summaryText)}</span>`;
+      wrapper.appendChild(header);
+
+      const grid = document.createElement("div");
+      grid.className = "seat-grid";
+
+      allSeats.forEach((s) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const isSelected = seatMap.selected_seat && seatMap.selected_seat === s.seat_number;
+        const isBooked = Boolean(s.is_booked) && !isSelected;
+
+        btn.className = "seat-chip" + (isSelected ? " selected" : isBooked ? " booked" : "");
+        btn.textContent = s.seat_number;
+        btn.disabled = isBooked;
+
+        if (!isBooked) {
+          btn.addEventListener("click", () => {
+            if (pendingRequest) return;
+            grid.querySelectorAll(".seat-chip.selected").forEach((el) => el.classList.remove("selected"));
+            btn.classList.add("selected");
+            sendUserMessage(`Select seat ${s.seat_number} on flight ${seatMap.flight_number} (ID ${seatMap.flight_id})`);
+          });
+        }
+        grid.appendChild(btn);
+      });
+
+      wrapper.appendChild(grid);
+
+      const legend = document.createElement("div");
+      legend.className = "seat-legend";
+      legend.textContent = "Choose an open seat. Your booking reserves it after demo payment.";
+      wrapper.appendChild(legend);
+
+      return wrapper;
+    }
+
+    function renderBookingHistory(historyList) {
+      const container = document.createElement("div");
+      container.className = "history-list";
+
+      historyList.forEach((b) => {
+        const row = document.createElement("div");
+        row.className = "history-row";
+        const statusStr = String(b.status || "confirmed").toLowerCase();
+        const statusClass = statusStr === "cancelled" ? "cancelled" : "confirmed";
+        const dateLabel = b.date || String(b.departure_time || "").slice(0, 10);
+        const depCode = b.departure_code || b.departure_city;
+        const destCode = b.destination_code || b.destination_city;
+
+        row.innerHTML = `
+          <span class="history-ref">${escapeHtml(b.booking_ref)}</span>
+          <span class="history-route">${escapeHtml(depCode)} → ${escapeHtml(destCode)}</span>
+          <span class="history-date">${escapeHtml(dateLabel)}</span>
+          <span class="status-text ${statusClass}">${escapeHtml(statusStr.toUpperCase())}</span>
+        `;
+        row.addEventListener("click", () => {
+          sendUserMessage(`View booking ${b.booking_ref}`);
+        });
+        container.appendChild(row);
+      });
+
+      return container;
+    }
+
+    function renderPaymentReceipt(receipt) {
+      const card = document.createElement("div");
+      card.className = "receipt-card";
+      const amtStr = receipt.amount_formatted || ("₱" + Number(receipt.amount || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+
+      card.innerHTML = `
+        <div class="receipt-title">PAYMENT RECEIPT</div>
+        <div class="receipt-line"><span>Ref:</span><span>${escapeHtml(receipt.booking_ref)}</span></div>
+        <div class="receipt-line"><span>Method:</span><span>${escapeHtml(receipt.method)}</span></div>
+        ${receipt.account ? `<div class="receipt-line"><span>Account:</span><span>${escapeHtml(receipt.account)}</span></div>` : ""}
+        ${receipt.verification ? `<div class="receipt-line"><span>Verification:</span><span>${escapeHtml(receipt.verification)}</span></div>` : ""}
+        <div class="receipt-line"><span>Amount:</span><span>${escapeHtml(amtStr)}</span></div>
+        <div class="receipt-line"><span>Status:</span><span class="receipt-success">${escapeHtml(receipt.status || "SUCCESS")}</span></div>
+        <div class="receipt-line"><span>Date:</span><span>${escapeHtml(receipt.date)}</span></div>
+        ${receipt.demo_mode ? `<div class="empty-hint">Demo payment only · no real charge made</div>` : ""}
+      `;
+      return card;
+    }
+
+    function renderRescheduleDiff(diff) {
+      const card = document.createElement("div");
+      card.className = "diff-card";
+      const priceDiffNum = Number(diff.price_diff || 0);
+      const diffSign =
+        priceDiffNum > 0
+          ? `+${formatPhp(priceDiffNum)}`
+          : priceDiffNum < 0
+          ? `-${formatPhp(Math.abs(priceDiffNum))} (Refund)`
+          : "₱0";
+
+      card.innerHTML = `
+        <div class="diff-header">
+          <span class="diff-title">Reschedule Summary · ${escapeHtml(diff.route || "")}</span>
+          <span class="booking-ref-code">Ref: ${escapeHtml(diff.booking_ref)}</span>
+        </div>
+        <div class="diff-rows">
+          <div class="diff-row">
+            <span class="diff-label">Flight</span>
+            <span class="diff-old">${escapeHtml(diff.old_flight_number)}</span>
+            <span class="diff-arrow">→</span>
+            <span class="diff-new">${escapeHtml(diff.new_flight_number)}</span>
+          </div>
+          <div class="diff-row">
+            <span class="diff-label">Schedule</span>
+            <span class="diff-old">${escapeHtml(diff.old_departure_time)}</span>
+            <span class="diff-arrow">→</span>
+            <span class="diff-new">${escapeHtml(diff.new_departure_time)}</span>
+          </div>
+          <div class="diff-row">
+            <span class="diff-label">Seat</span>
+            <span class="diff-old">${escapeHtml(diff.old_seat_number)}</span>
+            <span class="diff-arrow">→</span>
+            <span class="diff-new">${escapeHtml(diff.new_seat_number)}</span>
+          </div>
+          <div class="diff-row">
+            <span class="diff-label">Fare</span>
+            <span class="diff-old">${formatPhp(diff.old_amount)}</span>
+            <span class="diff-arrow">→</span>
+            <span class="diff-new">${formatPhp(diff.new_amount)} (${escapeHtml(diffSign)})</span>
+          </div>
+        </div>
+      `;
+      return card;
+    }
+
+    function renderBookingCard(conf, isDetailCard = false) {
+      const card = document.createElement("div");
+      const isCancelled = String(conf.status || "").toLowerCase() === "cancelled";
+      card.className = "confirmation-card" + (isCancelled ? " cancelled-card" : "");
+      const titleText = isCancelled
+        ? "Cancelled Booking"
+        : isDetailCard
+        ? "Booking Details"
+        : "✓ Booking Confirmed";
+
+      const depCode = conf.departure_code || conf.departure_city;
+      const destCode = conf.destination_code || conf.destination_city;
+      const datePart = conf.date || String(conf.departure_time || "").slice(0, 10);
+      const timePart = conf.dep_time_24h || String(conf.departure_time || "").slice(11, 16);
+      const checkinTime = conf.checkin_time_24h || "2h before";
+      const fareLabel = conf.fare_type || "Saver";
+      const amtLabel = conf.amount_formatted || formatPhp(conf.amount);
+      const baggageLabel = conf.baggage || "20kg checked + 7kg carry-on";
+      const cancelPolicy = conf.cancel_policy || (fareLabel === "Saver" ? "Non-refundable" : "Subject to fare rules");
+
+      card.innerHTML = `
+        <div class="confirmation-header">
+          <div class="confirmation-title">${escapeHtml(titleText)}</div>
+          <span class="booking-ref-code">Ref: ${escapeHtml(conf.booking_ref)}</span>
+        </div>
+        <div class="itinerary-lines">
+          <div class="itinerary-primary">${escapeHtml(conf.flight_number)} · ${escapeHtml(depCode)} → ${escapeHtml(destCode)}</div>
+          <div>${escapeHtml(datePart)} · ${escapeHtml(timePart)} · Seat ${escapeHtml(conf.seat_number)}</div>
+          <div>Fare: ${escapeHtml(fareLabel)} · ${escapeHtml(amtLabel)}</div>
+          <div class="itinerary-meta">Check-in: from ${escapeHtml(checkinTime)} (2h before)</div>
+          <div class="itinerary-meta">Baggage: ${escapeHtml(baggageLabel)}</div>
+          <div class="itinerary-meta">Cancel: ${escapeHtml(cancelPolicy)}</div>
+        </div>
+        <div class="confirmation-actions">
+          <button type="button" class="route-link" data-action="Show my bookings">My Bookings</button>
+          ${
+            !isCancelled
+              ? `<span class="route-sep">·</span>
+                 <button type="button" class="route-link" data-action="I want to change my flight ${escapeHtml(conf.booking_ref)}">Reschedule</button>
+                 <span class="route-sep">·</span>
+                 <button type="button" class="route-link" data-action="Cancel that">Cancel Booking</button>`
+              : ""
+          }
+        </div>
+      `;
+      card.querySelectorAll(".route-link").forEach((btn) => {
+        btn.addEventListener("click", () => sendUserMessage(btn.getAttribute("data-action")));
+      });
+      return card;
+    }
+
+    function appendMessage(role, text, payload = {}) {
+      const row = document.createElement("div");
+      row.className = `message-row ${role}`;
+
+      if (role === "bot") {
+        const sender = document.createElement("div");
+        sender.className = "sender-label";
+        sender.textContent = "SkyBot Reservations Desk";
+        row.appendChild(sender);
+
+        const content = document.createElement("div");
+        content.className = "bot-content";
+        content.innerHTML = formatMarkdownLite(text);
+        row.appendChild(content);
+      } else {
+        const content = document.createElement("div");
+        content.className = "user-content";
+        content.innerHTML = formatMarkdownLite(text);
+        row.appendChild(content);
+      }
+
+      const flightResults = payload.flight_results;
+      const seatMap = payload.seat_map;
+      const paymentReceipt = payload.payment_receipt;
+      const bookingHistory = payload.booking_history;
+      const bookingDetail = payload.booking_detail;
+      const rescheduleConf = payload.reschedule_confirmation;
+      const bookingConfirmation = payload.booking_confirmation;
+      const currentState = payload.state;
+
+      if (bookingDetail && bookingDetail.booking_ref && (!bookingConfirmation || bookingConfirmation.booking_ref !== bookingDetail.booking_ref)) {
+        row.appendChild(renderBookingCard(bookingDetail, true));
+      }
+
+      if (Array.isArray(flightResults) && flightResults.length > 0) {
+        // Group results by flight_number so only ONE card per flight is rendered
+        const groupedMap = new Map();
+        flightResults.forEach((f) => {
+          const key = `${f.flight_number}_${f.date || ""}`;
+          if (!groupedMap.has(key)) {
+            groupedMap.set(key, Object.assign({}, f, { fares: Object.assign({}, f.fares || {}), tier_flight_ids: Object.assign({}, f.tier_flight_ids || {}) }));
+          } else {
+            const existing = groupedMap.get(key);
+            const ft = String(f.fare_type || "saver").toLowerCase();
+            existing.fares[ft] = Number(f.total_price != null ? f.total_price : f.price);
+            existing.tier_flight_ids[ft] = f.id;
+          }
+        });
+
+        const listEl = document.createElement("div");
+        listEl.className = "flights-container";
+
+        Array.from(groupedMap.values()).forEach((f) => {
+          const card = document.createElement("div");
+          const isCancelledFlight = f.status === "cancelled";
+          const isDelayedFlight = f.status === "delayed";
+          card.className = "flight-card" + (isCancelledFlight ? " flight-cancelled" : "");
+
+          const depCode = f.departure_code || f.departure_city;
+          const destCode = f.destination_code || f.destination_city;
+          const routeLabel = f.route || `${depCode} → ${destCode}`;
+          const dep24 = f.dep_time_24h || String(f.departure_time || "").slice(11, 16);
+          const arr24 = f.arr_time_24h || String(f.arrival_time || "").slice(11, 16);
+          const timeLabel = f.time || `${dep24} → ${arr24}`;
+
+          let statusHtml = "";
+          if (isCancelledFlight) {
+            statusHtml = `<span class="flight-cancelled-badge">CANCELLED</span>`;
+          } else if (isDelayedFlight) {
+            statusHtml = `<span class="flight-delayed">Delayed +${escapeHtml(f.delay_minutes || 35)} min</span>`;
+          }
+
+          const availCount = f.seats_available != null ? f.seats_available : f.available_seats;
+          const seatsText =
+            Number(availCount) === 0
+              ? "Sold out"
+              : `${escapeHtml(availCount)} seats`;
+
+          const faresObj = f.fares || {};
+          const saverPrice = faresObj.saver != null ? faresObj.saver : (f.saver_price || f.price);
+          const flexPrice = faresObj.flex != null ? faresObj.flex : (f.flex_price || Math.round((saverPrice * 1.35) / 50) * 50);
+          const bizPrice = faresObj.business != null ? faresObj.business : f.business_price;
+          const tierIds = f.tier_flight_ids || {};
+
+          const fareOptions = [
+            { key: "saver", label: "Saver", price: saverPrice, flightId: tierIds.saver || f.id },
+            { key: "flex", label: "Flex", price: flexPrice, flightId: tierIds.flex || f.id }
+          ];
+          if (bizPrice != null && (!Object.keys(tierIds).length || tierIds.business)) {
+            fareOptions.push({ key: "business", label: "Business", price: bizPrice, flightId: tierIds.business || f.id });
+          }
+
+          card.innerHTML = `
+            <div class="flight-info">
+              <div class="flight-airline">
+                <span class="flight-number">${escapeHtml(f.flight_number)}</span>
+                <span>·</span>
+                <span>${escapeHtml(f.airline)}</span>
+                <span>·</span>
+                <span class="flight-route">${escapeHtml(routeLabel)}</span>
+                <span>·</span>
+                <span>${escapeHtml(f.date || "")}</span>
+                ${statusHtml}
+              </div>
+              <div class="flight-meta">
+                ${escapeHtml(timeLabel)} · ${seatsText}
+              </div>
+            </div>
+            <div class="fare-chip-row"></div>
+          `;
+
+          const chipRow = card.querySelector(".fare-chip-row");
+          fareOptions.filter(opt => !Object.keys(tierIds).length || tierIds[opt.key]).forEach((opt) => {
+            const chip = document.createElement("button");
+            chip.type = "button";
+            chip.className = "fare-chip";
+            chip.disabled = isCancelledFlight || Number(availCount) === 0;
+            chip.textContent = `${opt.label} ${formatPhp(opt.price)}`;
+            chip.addEventListener("click", (e) => {
+              e.stopPropagation();
+              if (pendingRequest) return;
+              chipRow.querySelectorAll(".fare-chip").forEach((c) => c.classList.remove("selected"));
+              chip.classList.add("selected");
+              sendUserMessage(`Select flight ${f.flight_number} (ID ${opt.flightId}) ${opt.label}`);
+            });
+            chipRow.appendChild(chip);
+          });
+
+          listEl.appendChild(card);
+        });
+
+        row.appendChild(listEl);
+      }
+
+      if (seatMap && Array.isArray(seatMap.seats) && !bookingConfirmation && !rescheduleConf) {
+        row.appendChild(renderSeatMap(seatMap));
+      }
+
+      if (Array.isArray(bookingHistory) && bookingHistory.length > 0) {
+        row.appendChild(renderBookingHistory(bookingHistory));
+      }
+
+      if (rescheduleConf && rescheduleConf.booking_ref) {
+        row.appendChild(renderRescheduleDiff(rescheduleConf));
+      }
+
+      if (paymentReceipt && paymentReceipt.booking_ref) {
+        row.appendChild(renderPaymentReceipt(paymentReceipt));
+      }
+
+      if (bookingConfirmation && bookingConfirmation.booking_ref) {
+        row.appendChild(renderBookingCard(bookingConfirmation, false));
+      }
+
+      if (currentState === "CONFIRMING") {
+        const confirmBar = document.createElement("div");
+        confirmBar.className = "confirm-bar";
+        [
+          { label: "Pay via GCash", msg: "GCash", primary: true },
+          { label: "Maya", msg: "Maya", primary: false },
+          { label: "Visa / Mastercard", msg: "Visa", primary: false },
+          { label: "Over-the-counter", msg: "Over-the-counter", primary: false },
+          { label: "Go Back", msg: "Go back", primary: false }
+        ].forEach((item) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = item.primary ? "btn-flat" : "route-link";
+          btn.textContent = item.label;
+          btn.addEventListener("click", () => sendUserMessage(item.msg));
+          confirmBar.appendChild(btn);
+        });
+        row.appendChild(confirmBar);
+      }
+
+      if (currentState === "AWAITING_PAYMENT") {
+        const confirm = document.createElement("button");
+        confirm.type = "button";
+        confirm.className = "btn-flat";
+        confirm.textContent = "Confirm demo payment";
+        confirm.addEventListener("click", () => {
+          if (pendingRequest) return;
+          confirm.disabled = true;
+          sendUserMessage("Confirm demo payment");
+        });
+        row.appendChild(confirm);
+      }
+
+      if (currentState === "CANCELLING") {
+        const cancelBar = document.createElement("div");
+        cancelBar.className = "confirm-bar";
+        [
+          { label: "Confirm Cancellation", msg: "Yes, confirm cancellation", primary: true },
+          { label: "Keep Booking", msg: "No, keep booking", primary: false }
+        ].forEach((item) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = item.primary ? "btn-flat" : "route-link";
+          btn.textContent = item.label;
+          btn.addEventListener("click", () => sendUserMessage(item.msg));
+          cancelBar.appendChild(btn);
+        });
+        row.appendChild(cancelBar);
+      }
+
+      const timeEl = document.createElement("div");
+      timeEl.className = "timestamp";
+      timeEl.textContent = formatTime24h();
+      row.appendChild(timeEl);
+
+      chatMessages.appendChild(row);
+      scrollToBottom();
+    }
+
+    function showTypingIndicator() {
+      const row = document.createElement("div");
+      row.className = "message-row bot";
+      row.id = "typingRow";
+      row.innerHTML = `<div class="typing-indicator">SkyBot is typing...</div>`;
+      chatMessages.appendChild(row);
+      scrollToBottom();
+    }
+
+    function removeTypingIndicator() {
+      const existing = document.getElementById("typingRow");
+      if (existing) existing.remove();
+    }
+
+    async function sendUserMessage(messageText) {
+      const trimmed = (messageText || "").trim();
+      if (!trimmed || pendingRequest) return;
+      if (!authToken) {
+        showAuthMessage("Please log in first so I can access your reservations.");
+        usernameInput.focus();
+        return;
+      }
+
+      const request = new AbortController();
+      pendingRequest = request;
+      appendMessage("user", trimmed);
+      chatInput.value = "";
+      sendBtn.disabled = true;
+      showTypingIndicator();
+
+      try {
+        const response = await fetch("/api/chat", {
+          signal: request.signal,
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${authToken}`
+          },
+          body: JSON.stringify({
+            session_id: sessionId,
+            message: trimmed
+          })
+        });
+
+        const data = await response.json();
+        if (pendingRequest !== request) return;
+        removeTypingIndicator();
+
+        if (response.status === 401) {
+          signOut("Your session expired. Log in to continue.");
+          return;
+        }
+        if (!response.ok) throw new Error("Chat request failed");
+
+        if (data.state) {
+          stateBadge.textContent = data.state.replaceAll("_", " ");
+        }
+
+        appendMessage("bot", data.reply || "No response received.", data);
+      } catch (err) {
+        if (pendingRequest !== request) return;
+        removeTypingIndicator();
+        appendMessage(
+          "bot",
+          "Service unreachable. Check that the backend server is running."
+        );
+      } finally {
+        if (pendingRequest === request) {
+          pendingRequest = null;
+          sendBtn.disabled = !authToken;
+          chatInput.focus();
+        }
+      }
+    }
+
+    chatForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      routeLinks.forEach((l) => l.classList.remove("active"));
+      sendUserMessage(chatInput.value);
+    });
+
+    routeLinks.forEach((link) => {
+      link.addEventListener("click", () => {
+        if (pendingRequest) return;
+        routeLinks.forEach((l) => l.classList.remove("active"));
+        link.classList.add("active");
+        sendUserMessage(link.getAttribute("data-msg"));
+      });
+    });
+
+    function clearConversation() {
+      pendingRequest?.abort();
+      pendingRequest = null;
+      sendBtn.disabled = !authToken;
+      chatInput.value = "";
+      sessionId = generateSessionId();
+      sessionStorage.setItem("flight_chat_session_id", sessionId);
+      chatMessages.innerHTML = "";
+      stateBadge.textContent = "IDLE";
+      routeLinks.forEach((l) => l.classList.remove("active"));
+      showWelcomeMessage();
+    }
+    resetBtn.addEventListener("click", clearConversation);
+
+    registerBtn.addEventListener("click", () => authenticate("/api/auth/register"));
+    authPanel.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!loginBtn.disabled && !authToken) authenticate("/api/auth/login");
+    });
+    function signOut(message) {
+      authToken = "";
+      sessionStorage.removeItem("flight_chat_auth_token");
+      sessionStorage.removeItem("flight_chat_username");
+      updateAuthStatus("");
+      passwordInput.value = "";
+      usernameInput.value = "";
+      clearConversation();
+      showAuthMessage(message, "neutral");
+      usernameInput.focus();
+    }
+    logoutBtn.addEventListener("click", () => signOut("Signed out. Log in to continue."));
+    function showWelcomeMessage() {
+      const welcome = authToken
+        ? "Where would you like to fly? Pick a route above or tell me your cities and travel date."
+        : "Welcome to SkyBot. Sign in to browse Philippine domestic flights, choose a seat, and book with a simulated payment.";
+      appendMessage(
+        "bot",
+        welcome
+      );
+    }
+
+    showWelcomeMessage();
+    const restoredUsername = sessionStorage.getItem("flight_chat_username") || usernameInput.value.trim();
+    updateAuthStatus(authToken ? (restoredUsername || "Signed in") : "");
+  </script>
+</body>
+</html>
