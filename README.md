@@ -1,6 +1,6 @@
 # SkyBot Desk — Philippine Domestic Flight Booking Chatbot
 
-A full-stack Conversational AI Airline Reservations Agent for Philippine domestic routes built with **FastAPI (async)**, **OpenRouter LLM Tool-Calling (`google/gemini-2.0-flash-001` with `openrouter/auto` fallback)**, **SQLite + SQLAlchemy 2.0 (async)**, and a Swiss Flat Design **Vanilla JS Chat UI**.
+A full-stack Conversational AI Airline Reservations Agent for Philippine domestic routes built with **FastAPI (async)**, **Google Gemini tool calling**, **SQLite + SQLAlchemy 2.0 (async)**, and a Swiss Flat Design **Vanilla JS Chat UI**.
 
 ---
 
@@ -58,7 +58,7 @@ flight-booking-chatbot/
 
 4. **Simulated PH Payment Gateway (`transactions.py`)**
    - Supported methods: **GCash**, **Maya**, **Visa**, **Mastercard**, and **Over-the-counter** (`7-Eleven`, `Cebuana`).
-   - Simulates an 85% approval rate; on failure, rolls back without charging.
+   - Checkout approves valid sample payment details when the seat is available. A declined demo payment rolls back the reservation.
    - On success, renders a flat **PAYMENT RECEIPT** card alongside the **Booking Confirmed** itinerary card.
 
 ---
@@ -85,7 +85,9 @@ python -m unittest discover -s tests -v
 
 ### Environment and administration
 
-Set `OPENROUTER_API_KEY` in `.env`; do not commit that file. The seed-reset endpoint is disabled unless `ADMIN_RESET_TOKEN` is configured, then call it with `X-Admin-Token`. CORS defaults to the local development origins and can be changed with `CORS_ORIGINS`.
+Set `GEMINI_API_KEY` in the project's private `.env` file and restart the server. Get a key from [Google AI Studio](https://aistudio.google.com/apikey). Free-form chat connects directly to Google. The default model is `gemini-3.1-flash-lite`, configurable with `GEMINI_MODEL`. Route buttons, seat selection and demo checkout also work without a key.
+
+The seed-reset endpoint is disabled unless `ADMIN_RESET_TOKEN` is configured, then call it with `X-Admin-Token`. CORS defaults to the local development origins and can be changed with `CORS_ORIGINS`.
 
 ### Flight schedule CRUD API
 
@@ -104,7 +106,7 @@ The chat API requires a bearer token. Register and log in through `/api/auth/reg
 
 ## PyQt flight operations desk
 
-On Windows, double-click **Start Flight Desk.cmd**. It uses the project's native `.venv-desk` Python environment when present, with the configured Ubuntu/WSLg environment as a fallback. The desk shares the chatbot's SQLite database and works without an OpenRouter key or a running FastAPI server.
+On Windows, double-click **Start Flight Desk.cmd**. It uses the project's native `.venv-desk` Python environment when present, with the configured Ubuntu/WSLg environment as a fallback. The desk shares the chatbot's SQLite database and works without a Gemini key or a running FastAPI server.
 
 To install on another Python desktop environment, run `python -m pip install -r requirements-desktop.txt` and then `python desktop.py`. For the Windows launcher, its Ubuntu environment is at `~/.local/share/skybot-desk/venv`. Inside Ubuntu, create that environment with `python3 -m venv ~/.local/share/skybot-desk/venv`, then install `requirements-desktop.txt` using its Python.
 

@@ -268,11 +268,11 @@ def _enrich_flights(
 async def search_flights(
     departure: str,
     destination: str,
-    date: str,
+    date: str | None = None,
     passengers: int = 1,
     fare_type: str = "saver",
 ) -> dict[str, Any]:
-    """Tool 1: Search available flights between two PH domestic airports on the exact requested date."""
+    """Search an exact travel date, or list bookable direct dates when no date was given."""
     raw_destination = (destination or "").strip()
     norm_dep = normalize_city(departure)
     norm_dest = normalize_city(destination)
@@ -305,14 +305,14 @@ async def search_flights(
 
     try:
         resolved_date = _resolve_date_str(date)
-        parsed_dt = datetime.strptime(resolved_date, "%Y-%m-%d").date()
-        if parsed_dt < datetime.now().date():
+        parsed_dt = datetime.strptime(resolved_date, "%Y-%m-%d").date() if date else None
+        if parsed_dt and parsed_dt < datetime.now().date():
             return {
                 "status": "error",
                 "error": f"Date {resolved_date} is in the past. Choose today or a future date.",
                 "flights": [],
             }
-    except ValueError:
+    except (ValueError, TypeError):
         return {
             "status": "error",
             "error": f"'{date}' is not a valid calendar date. Use YYYY-MM-DD.",
@@ -329,7 +329,7 @@ async def search_flights(
         date=resolved_date,
         passengers=pax,
         include_sold_out=True,
-    )
+    ) if parsed_dt else []
 
     if not flights:
         async with _transaction_scope(None) as tx_session:
@@ -338,39 +338,51 @@ async def search_flights(
                 .where(Flight.departure_time > datetime.now())
             )
             window_start, window_end = window_res.one()
-            next_departure = await tx_session.scalar(
-                select(func.min(Flight.departure_time)).where(
-                    Flight.departure_city == norm_dep,
-                    Flight.destination_city == norm_dest,
-                    Flight.fare_type == norm_fare.lower(),
-                    Flight.status != "cancelled",
-                    Flight.departure_time > datetime.now(),
-                    func.date(Flight.departure_time) >= resolved_date,
-                    (select(func.count(Seat.id)).where(
-                        Seat.flight_id == Flight.id, Seat.is_booked.is_(False)
-                    ).scalar_subquery()) >= pax,
+            flight_day = func.date(Flight.departure_time)
+            open_seats = select(func.count(Seat.id)).where(
+                Seat.flight_id == Flight.id, Seat.is_booked.is_(False)
+            ).scalar_subquery()
+            dates = (await tx_session.execute(
+                select(Flight.departure_city, flight_day)
+                .where(
+                    Flight.destination_city == norm_dest, Flight.fare_type == norm_fare.lower(),
+                    Flight.status != "cancelled", Flight.departure_time > datetime.now(),
+                    open_seats >= pax,
                 )
-            )
-            suggested_date = next_departure.date().isoformat() if next_departure else None
+                .distinct()
+                .order_by(func.abs(func.julianday(flight_day) - func.julianday(resolved_date or datetime.now().date().isoformat())),
+                          flight_day.desc(), Flight.departure_city)
+            )).all()
 
-        start_label = (
-            window_start.strftime("%b %d, %Y").replace(" 0", " ")
-            if hasattr(window_start, "strftime")
-            else "the published schedule start"
-        )
-        end_label = (
-            window_end.strftime("%b %d, %Y").replace(" 0", " ")
-            if hasattr(window_end, "strftime")
-            else "the published schedule end"
-        )
+        same_route = [(origin, day) for origin, day in dates if origin == norm_dep]
+        if same_route:
+            choices = same_route[:3]
+            dates_text = ", ".join(day for _, day in choices)
+            availability = f"{norm_fare} seats on this route are available on {dates_text}."
+        else:
+            # Each option starts at a different airport; these are separate direct flights.
+            by_origin = {}
+            for origin, day in dates:
+                by_origin.setdefault(origin, day)
+            choices = list(by_origin.items())[:3]
+            routes_text = "; ".join(f"from {origin} on {day}" for origin, day in choices)
+            availability = f"There are no bookable {norm_fare} seats on this direct route in the published timetable."
+            if choices:
+                availability += f" Direct flights to {norm_dest} depart {routes_text}."
+
+        message = (f"No {norm_dep} to {norm_dest} flight was found on {resolved_date}." if parsed_dt
+                   else f"I checked the timetable from {norm_dep} to {norm_dest}.")
+        if parsed_dt and window_end and parsed_dt > window_end.date():
+            message += f" The published timetable ends on {window_end.date().isoformat()}."
         return {
-            "status": "no_schedule",
-            "error": (
-                f"No published {norm_dep} → {norm_dest} flights are available on {resolved_date}. "
-                f"The current timetable covers {start_label} through {end_label}. "
-                f"The latest available date in that timetable is {end_label}."
-                + (f" The next scheduled departure with seats on this route is {suggested_date}." if suggested_date else "")
-            ),
+            "status": "no_schedule" if parsed_dt else "route_dates",
+            ("error" if parsed_dt else "message"): f"{message} {availability}",
+            "alternatives": [
+                {"departure": origin, "destination": norm_dest, "date": day}
+                for origin, day in choices
+            ],
+            "fare_type": norm_fare,
+            "passengers": pax,
             "departure": norm_dep,
             "departure_code": CITY_IATA_CODES.get(norm_dep, norm_dep),
             "destination": norm_dest,
@@ -378,7 +390,7 @@ async def search_flights(
             "date": resolved_date,
             "schedule_start": window_start.isoformat() if hasattr(window_start, "isoformat") else None,
             "schedule_end": window_end.isoformat() if hasattr(window_end, "isoformat") else None,
-            "suggested_date": suggested_date,
+            "suggested_date": same_route[0][1] if same_route else None,
             "flights": [],
         }
 
@@ -430,6 +442,8 @@ async def get_seat_map(flight_id: int) -> dict[str, Any]:
     dest_code = flight.get("destination_code", flight["destination_city"])
     seat_map_payload = {
         "flight_id": flight["id"],
+        "fare_type": flight["fare_type"],
+        "price": flight["price"],
         "flight_number": flight["flight_number"],
         "airline": flight["airline"],
         "route": f"{dep_code} → {dest_code}",
@@ -447,6 +461,24 @@ async def get_seat_map(flight_id: int) -> dict[str, Any]:
         "total_seats": total_seats,
         "availability_summary": f"{len(open_seats)} of {total_seats} seats available",
     }
+
+
+async def prepare_checkout(flight_id: int, seat: str, passengers: int = 1, user_name: str | None = None):
+    """Verify a seat and return the details needed to show the payment buttons."""
+    if passengers != 1:
+        return {"status": "error", "error": "Choose one seat and book one passenger at a time."}
+    result = await get_seat_map(flight_id)
+    seat_map = result.get("seat_map")
+    if not seat_map:
+        return result
+    seat = seat.strip().upper()
+    if not any(s["seat_number"] == seat and not s["is_booked"] for s in seat_map["seats"]):
+        return {**result, "status": "error", "error": f"Seat {seat} is unavailable. Choose an open seat."}
+    checkout = {k: seat_map[k] for k in ("flight_id", "flight_number", "fare_type", "price", "route")}
+    checkout.update(seat=seat, user_name=user_name)
+    reply = (f"{checkout['flight_number']} · {checkout['route']} · Seat {seat} · "
+             f"{checkout['fare_type'].title()} · {format_php(checkout['price'])}. Choose a demo payment method.")
+    return {"status": "payment_method_required", "checkout": checkout, "message": reply}
 
 
 async def book_flight(
@@ -557,7 +589,7 @@ async def book_flight(
             payment_method=norm_pm,
             payment_details=payment_details,
             prelocked_by_session=False,
-            simulate_random_failure=True,
+            simulate_random_failure=False,
         )
         # Bug 4 fix: Do NOT include seat_map in booking confirmation response
         return {
@@ -902,6 +934,9 @@ async def execute_tool(
             )
         if func_name == "get_seat_map":
             return await get_seat_map(flight_id=int(func_args["flight_id"]))
+        if func_name == "prepare_checkout":
+            return await prepare_checkout(int(func_args["flight_id"]), str(func_args["seat"]),
+                                          int(func_args.get("passengers", 1)), func_args.get("user_name"))
         if func_name == "book_flight":
             return await book_flight(
                 flight_id=int(func_args["flight_id"]),

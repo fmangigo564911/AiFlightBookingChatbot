@@ -30,7 +30,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Conversational AI Flight Booking Chatbot",
-    description="Conversational AI Flight Booking Assistant with OpenRouter LLM Tool-Calling, 8 Domain Tools, and ACID SQLAlchemy Transaction Engine.",
+    description="Conversational AI Flight Booking Assistant with Gemini LLM Tool-Calling, 8 Domain Tools, and ACID SQLAlchemy Transaction Engine.",
     version="2.0.0",
     lifespan=lifespan,
 )
@@ -82,6 +82,11 @@ async def serve_index():
 @app.get("/api/health")
 async def health_check():
     return {"status": "ok", "service": "flight-booking-chatbot"}
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    return FileResponse(STATIC_DIR / "favicon.svg", media_type="image/svg+xml")
 
 
 @app.post("/api/auth/register")

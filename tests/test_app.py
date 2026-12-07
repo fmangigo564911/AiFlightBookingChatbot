@@ -4,9 +4,10 @@ from tempfile import TemporaryDirectory
 import unittest
 import uuid
 from datetime import datetime, timedelta
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
+from openai.types.chat import ChatCompletion
 from sqlalchemy import delete, event, select
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -46,12 +47,68 @@ async def available_seat():
 
 
 class FlightBookingAppTests(unittest.TestCase):
+    def test_gemini_tool_signature_survives_followup_request(self):
+        def completion(message):
+            return ChatCompletion.model_validate({
+                "id": "test", "created": 0, "model": nlu.GEMINI_MODEL, "object": "chat.completion",
+                "choices": [{"index": 0, "finish_reason": "tool_calls" if "tool_calls" in message else "stop",
+                             "message": {"role": "assistant", **message}}],
+            })
+
+        tool = {"id": "call-1", "type": "function",
+                "function": {"name": "get_booking_history", "arguments": "{}"},
+                "extra_content": {"google": {"thought_signature": "test-signature"}}}
+        with patch.object(nlu, "client") as provider, patch.dict("os.environ", SKYBOT_THINKING_DELAY="0"):
+            create = provider.chat.completions.create = AsyncMock(side_effect=[
+                completion({"tool_calls": [tool]}), completion({"content": "No reservations yet."})
+            ])
+            result = asyncio.run(nlu.process_message("gemini-test", "Do I have any existing trips?"))
+        self.assertEqual(result["reply"], "No reservations yet.")
+        request = create.call_args.kwargs
+        self.assertEqual(request["model"], nlu.GEMINI_MODEL)
+        self.assertEqual(request["messages"][-2]["tool_calls"], [tool])
+        self.assertEqual(request["messages"][-1]["tool_call_id"], "call-1")
+
+    def test_free_form_chat_explains_missing_gemini_key(self):
+        with patch.object(nlu, "client", None):
+            result = asyncio.run(nlu.process_message("missing-key-test", "Help me plan a trip"))
+        self.assertIn("Gemini chat needs an API key", result["reply"])
+
+    def test_gemini_seat_selection_opens_clickable_checkout(self):
+        import json
+        async def check():
+            seat = await available_seat()
+            args = {"flight_id": seat.flight_id, "seat": seat.seat_number, "user_name": "Demo Traveler"}
+            model_reply = ChatCompletion.model_validate({
+                "id": "checkout", "created": 0, "model": nlu.GEMINI_MODEL, "object": "chat.completion",
+                "choices": [{"index": 0, "finish_reason": "tool_calls", "message": {
+                    "role": "assistant", "tool_calls": [{"id": "verify", "type": "function",
+                        "function": {"name": "prepare_checkout", "arguments": json.dumps(args)}}]}}],
+            })
+            async def chat(message):
+                return await nlu.process_message("chat-checkout-user", message)
+            with patch.object(nlu, "client"), patch.dict("os.environ", SKYBOT_THINKING_DELAY="0"), patch.object(
+                nlu, "_call_gemini", new_callable=AsyncMock, return_value=model_reply
+            ) as provider:
+                prompt = await chat(f"I would like seat {seat.seat_number} please")
+                self.assertEqual(prompt["state"], "CONFIRMING")
+                for method in ("GCash", "Maya", "Visa", "Over-the-counter", "Mastercard"):
+                    choice = await chat(method)
+                    self.assertEqual(choice["state"], "AWAITING_PAYMENT")
+                    self.assertNotIn("booking_confirmation", choice)
+                    self.assertIn(method, choice["reply"])
+                booked = await chat("Confirm demo payment")
+                self.assertEqual(booked["payment_receipt"]["method"], "Mastercard")
+                self.assertEqual(booked["booking_confirmation"]["seat_number"], seat.seat_number)
+                provider.assert_awaited_once()
+        asyncio.run(check())
+
     def test_route_shortcuts_and_checkout_without_ai(self):
         async def check():
             async def chat(message):
                 return await nlu.process_message("route-test-user", message, "route-test-chat")
 
-            with patch.object(nlu, "_call_openrouter_with_fallback") as provider:
+            with patch.object(nlu, "_call_gemini") as provider:
                 for origin, destination in [("MNL", "CEB"), ("CEB", "IAO")]:
                     result = await chat(f"Search flights from {origin} to {destination} tomorrow")
                     flight = result["flight_results"][0]
@@ -64,8 +121,8 @@ class FlightBookingAppTests(unittest.TestCase):
                 seat = next(s["seat_number"] for s in mapped["seat_map"]["seats"] if not s["is_booked"])
                 selected = await chat(f"Select seat {seat} on flight {number} (ID {fid})")
                 self.assertEqual(selected["state"], "CONFIRMING")
-                self.assertEqual((await chat("Maya"))["state"], "AWAITING_PAYMENT")
-                with patch("transactions.random.random", return_value=0):
+                self.assertEqual((await chat("Visa"))["state"], "AWAITING_PAYMENT")
+                with patch("transactions.random.random", return_value=1):
                     booked = await chat("Confirm demo payment")
                 self.assertEqual(booked["booking_confirmation"]["seat_number"], seat)
                 self.assertNotIn("booking_confirmation", await chat("Confirm demo payment"))
@@ -74,6 +131,19 @@ class FlightBookingAppTests(unittest.TestCase):
                 provider.assert_not_called()
 
         asyncio.run(check())
+
+    def test_undated_route_recommendation_uses_direct_inventory(self):
+        async def run():
+            with patch.object(nlu, "_call_gemini") as provider:
+                result = await nlu.process_message("route-question", "Can you suggest a route for davao to siargao?")
+                options = result["structured_data"]["search_alternatives"]
+                self.assertTrue(options)
+                for opt in options:
+                    self.assertEqual((opt["departure"], opt["destination"]), ("Davao", "Siargao"))
+                    flights = (await search_flights(**opt))["flights"]
+                    self.assertTrue(any(f["available_seats"] and f["status"] != "cancelled" for f in flights))
+                provider.assert_not_called()
+        asyncio.run(run())
 
     def test_health_and_protected_chat(self):
         with TestClient(main.app) as client:
@@ -206,8 +276,47 @@ class FlightBookingAppTests(unittest.TestCase):
         self.assertEqual(airport_result["status"], "airport_required")
         self.assertIn("Manila (MNL)", airport_result["error"])
         self.assertEqual(schedule_result["status"], "no_schedule")
-        self.assertIn("current timetable covers", schedule_result["error"])
-        self.assertIn("latest available date", schedule_result["error"])
+        self.assertIn("published timetable ends", schedule_result["error"])
+        self.assertTrue(schedule_result["alternatives"])
+        for choice in schedule_result["alternatives"]:
+            self.assertEqual((choice["departure"], choice["destination"]), ("Davao", "Manila"))
+            found = asyncio.run(search_flights("Davao", "Manila", choice["date"]))
+            self.assertTrue(found["flights"])
+
+    def test_unserved_route_lists_verified_departure_airports(self):
+        requested = (datetime.now().date() + timedelta(days=20)).isoformat()
+        result = asyncio.run(search_flights("MNL", "IAO", requested))
+        self.assertEqual(result["status"], "no_schedule")
+        self.assertIsNone(result["suggested_date"])
+        choices = result["alternatives"]
+        self.assertEqual({choice["departure"] for choice in choices}, {"Davao", "Cebu"})
+        for choice in choices:
+            flights = asyncio.run(search_flights(**choice))["flights"]
+            self.assertTrue(any(f["status"] != "cancelled" and f["seats_available"] > 0 for f in flights))
+        self.assertEqual(nlu.extract_cards([("search_flights", result)])["search_alternatives"], choices)
+
+    def test_gemini_search_miss_and_clickable_alternative(self):
+        import json
+        requested = (datetime.now().date() + timedelta(days=40)).isoformat()
+        args = {"departure": "MNL", "destination": "PPS", "date": requested}
+        response = ChatCompletion.model_validate({
+            "id": "search", "created": 0, "model": nlu.GEMINI_MODEL, "object": "chat.completion",
+            "choices": [{"index": 0, "finish_reason": "tool_calls", "message": {
+                "role": "assistant", "tool_calls": [{"id": "route", "type": "function",
+                    "function": {"name": "search_flights", "arguments": json.dumps(args)}}],
+            }}],
+        })
+        with patch.object(nlu, "client"), patch.dict("os.environ", SKYBOT_THINKING_DELAY="0"), patch.object(
+            nlu, "_call_gemini", new_callable=AsyncMock, return_value=response
+        ) as provider:
+            result = asyncio.run(nlu.process_message("miss-test", "Can you check my Palawan trip?"))
+            option = result["structured_data"]["search_alternatives"][0]
+            self.assertIn(option["date"], result["reply"])
+            self.assertIn(requested, result["reply"])
+            clicked = asyncio.run(nlu.process_message("miss-test",
+                "Search flights from {departure} to {destination} on {date}".format(**option)))
+            self.assertEqual(clicked["flight_results"][0]["date"], option["date"])
+            provider.assert_awaited_once()
 
     def test_demo_payment_requires_details(self):
         async def run_check():

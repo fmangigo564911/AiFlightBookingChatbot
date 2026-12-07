@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SKYBOT DESK — PH Domestic Reservations</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -1442,6 +1443,28 @@
       const rescheduleConf = payload.reschedule_confirmation;
       const bookingConfirmation = payload.booking_confirmation;
       const currentState = payload.state;
+      if (currentState) {
+        chatMessages.querySelectorAll("[data-payment-action]").forEach(button => {
+          button.disabled = true;
+        });
+      }
+
+      const alternatives = payload.structured_data?.search_alternatives || [];
+      if (alternatives.length) {
+        const actions = document.createElement("div");
+        actions.className = "confirm-bar";
+        for (const { departure, destination, date } of alternatives) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "route-link";
+          button.textContent = `${departure} → ${destination} · ${date}`;
+          button.addEventListener("click", () => sendUserMessage(
+            `Search flights from ${departure} to ${destination} on ${date}`
+          ));
+          actions.appendChild(button);
+        }
+        row.appendChild(actions);
+      }
 
       if (bookingDetail && bookingDetail.booking_ref && (!bookingConfirmation || bookingConfirmation.booking_ref !== bookingDetail.booking_ref)) {
         row.appendChild(renderBookingCard(bookingDetail, true));
@@ -1573,13 +1596,15 @@
         [
           { label: "Pay via GCash", msg: "GCash", primary: true },
           { label: "Maya", msg: "Maya", primary: false },
-          { label: "Visa / Mastercard", msg: "Visa", primary: false },
+          { label: "Visa", msg: "Visa", primary: false },
+          { label: "Mastercard", msg: "Mastercard", primary: false },
           { label: "Over-the-counter", msg: "Over-the-counter", primary: false },
           { label: "Go Back", msg: "Go back", primary: false }
         ].forEach((item) => {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = item.primary ? "btn-flat" : "route-link";
+          btn.dataset.paymentAction = item.msg;
           btn.textContent = item.label;
           btn.addEventListener("click", () => sendUserMessage(item.msg));
           confirmBar.appendChild(btn);
@@ -1591,6 +1616,7 @@
         const confirm = document.createElement("button");
         confirm.type = "button";
         confirm.className = "btn-flat";
+        confirm.dataset.paymentAction = "confirm";
         confirm.textContent = "Confirm demo payment";
         confirm.addEventListener("click", () => {
           if (pendingRequest) return;
@@ -1598,6 +1624,13 @@
           sendUserMessage("Confirm demo payment");
         });
         row.appendChild(confirm);
+        const change = document.createElement("button");
+        change.type = "button";
+        change.className = "route-link";
+        change.dataset.paymentAction = "change";
+        change.textContent = "Change payment method";
+        change.addEventListener("click", () => sendUserMessage("Change payment method"));
+        row.appendChild(change);
       }
 
       if (currentState === "CANCELLING") {

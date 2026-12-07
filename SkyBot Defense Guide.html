@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SkyBot defense script and demo guide</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e7eeef;color:#18313b;font:16px/1.45 "Segoe UI",Arial,sans-serif}main{margin:auto;max-width:900px}.page{background:white;margin:24px 0;padding:32px 44px;border-top:6px solid #16615e}h1{font-size:32px;line-height:1.1;margin:6px 0 12px}h2{font-size:24px;margin:0 0 12px}h3{font-size:17px;margin:17px 0 4px}p{margin:5px 0 9px}li{margin-bottom:5px}blockquote{border-left:3px solid #2d817c;margin:6px 0 12px;padding:5px 13px;color:#164c4e}pre{background:#ecf2f4;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px}code{font:0.92em Consolas,monospace}a{color:#15575a}.intro{color:#45616b}dt{font-weight:650;margin-top:10px}dd{margin:2px 0 6px}button{padding:7px 13px;cursor:pointer;float:right}@media(max-width:660px){.page{padding:20px;margin:8px 0}}@page{size:A4;margin:14mm}@media print{body{background:white;font-size:10.5pt}main{max-width:none}.page{margin:0;padding:8px 0 0;break-after:page}.page:last-child{break-after:auto}button{display:none}h3,dt{break-after:avoid}h1{font-size:23pt}h2{font-size:17pt}}
+table{border-collapse:collapse;width:100%;margin:10px 0 15px}th,td{border-bottom:1px solid #ced9d8;padding:8px;text-align:left;vertical-align:top}th{background:#edf3f3}h2{margin-top:14px}a{overflow-wrap:anywhere}blockquote p{margin:0}@media print{tr{break-inside:avoid}th,td{padding:5px}}</style><main><section class="page"><button onclick="window.print()">Print guide</button><h1>SkyBot | CS 26 final presentation</h1>
+<p><strong>Matthew Alain Buenviaje and French Clarence Mangigo</strong><br />
+<strong>System introduction · Objectives · Live test cases · 20 minutes</strong></p>
+<h2>0:00–2:00 | Introduce the system</h2>
+<p><strong>French opens this Markdown file. Matthew has the staff desktop and passenger browser ready.</strong></p>
+<blockquote>
+<p>“Good morning. Imagine a passenger looking for a Manila-to-Cebu flight just after the staff have recorded a delay. Where should the passenger get the correct information? We built SkyBot so the staff schedule and the passenger chatbot read the same database. Today we’ll create a flight, change its status, and check what the passenger actually sees. Then we’ll make a separate demo booking.”</p>
+</blockquote>
+<p>Point to the two open windows. <strong>Flight Desk</strong> is the PyQt staff application. <strong>SkyBot in the browser</strong> is the passenger application, served by FastAPI. Both use SQLite. Gemini helps interpret free-form questions. The timetable and seat records determine what can be booked.</p>
+<h2>2:00–4:00 | State the objectives</h2>
+<table>
+<thead>
+<tr>
+<th>Objective</th>
+<th>How we will show it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Let staff create, find, update and remove an unused flight.</td>
+<td>Follow the same flight number through all four CRUD operations.</td>
+</tr>
+<tr>
+<td>Keep the schedule and the seat inventory consistent.</td>
+<td>Save a seven-seat flight, count its seats, record a delay and retrieve that delay from the passenger browser.</td>
+</tr>
+<tr>
+<td>Let a passenger complete a traceable demo reservation.</td>
+<td>Choose an open seat, confirm a simulated payment, and retrieve the same booking reference in My Bookings.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Handoff to Matthew:</strong> “For each test, I’ll say what we expect before I click. Then we’ll compare the result on screen with that expectation.”</p>
+</section><section class="page"><h2>4:00–11:00 | Demonstrate the staff test cases</h2>
+<p><strong>Demo inputs:</strong> airline <strong>SkyBot Demo</strong>, flight <strong>SB 703</strong>, <strong>Manila → Cebu</strong>, <strong>tomorrow</strong>, <strong>₱1,800</strong>, <strong>7 seats</strong>. Leave the default future departure and later arrival. If SB 703 already exists from practice, choose an unused number and use it throughout.</p>
+<table>
+<thead>
+<tr>
+<th>Test</th>
+<th>What to do</th>
+<th>What to point to and say</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>D1 · Startup</td>
+<td>Open <strong>Start Flight Desk.cmd</strong>. Set <strong>All statuses</strong> and clear the search.</td>
+<td>“The timetable loads. Our clean-database test seeded 312 fare entries. Today’s saved database can contain more because it retains history.”</td>
+</tr>
+<tr>
+<td>D2 · Invalid input</td>
+<td>Click <strong>Add flight</strong>. Fill in the demo values, but initially set both airports to <strong>Manila</strong>. Click <strong>Save</strong>.</td>
+<td>“We expect the form to stay open. It says ‘Choose two different cities.’ That lets me correct the route before saving.”</td>
+</tr>
+<tr>
+<td>D3 · Create and Read</td>
+<td>Change <strong>To</strong> to <strong>Cebu</strong> and save. Type lowercase <strong>sb 703</strong> in the search field.</td>
+<td>“This is the record we just created. The lowercase search finds the uppercase flight number.”</td>
+</tr>
+<tr>
+<td>D4 · Seat boundary</td>
+<td>Select the row and click <strong>Seat map</strong>. Count the first row and point to the second. Close the map.</td>
+<td>“Seven is intentional. Six seats fill row one, and the last seat is 2A. If 2B appeared, our program would have created too many seats.”</td>
+</tr>
+<tr>
+<td>D5 · Update and persistence</td>
+<td>Select the row, click <strong>Update status</strong>, choose <strong>Delayed</strong>, enter <strong>25</strong> minutes and <strong>Save</strong>. Click <strong>Refresh</strong>. Try the <strong>On time</strong> filter, then <strong>Delayed</strong>.</td>
+<td>“It disappears under On time and appears under Delayed with 25 minutes. Refresh reads back the saved change.”</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Keep SB 703 unbooked.</strong> Leave the staff search on that number. French now switches to the passenger browser.</p>
+</section><section class="page"><h2>11:00–16:00 | Demonstrate the passenger test cases</h2>
+<p><strong>Test P1 · The passenger sees the staff update.</strong> In the signed-in browser, click <strong>New chat</strong> and type <code>Search flights from Manila to Cebu tomorrow</code>. Find the card for <strong>SB 703</strong> and point to the <strong>25-minute delay</strong>. Read the number aloud so the panel can compare it with the desktop row.</p>
+<blockquote>
+<p>“This search started from another interface, but it returned the update Matthew just saved. That is our evidence that the staff and passenger views share schedule data.”</p>
+</blockquote>
+<p><strong>Test P2 · A booking can be retrieved.</strong> Start <strong>New chat</strong> and type <code>Can you suggest a route for Davao to Siargao?</code>. Click a date with available seats, choose a fare on a different flight, then click an open seat. Click <strong>GCash → Confirm demo payment → My Bookings</strong>. If the route has no available seats that day, use a route and date offered by the timetable.</p>
+<blockquote>
+<p>“Before I confirm, I expect a receipt and a booking reference for this seat. Here they are. Now I’ll open My Bookings and match that reference and seat with the receipt. This is a simulated payment.”</p>
+</blockquote>
+<h2>16:00–18:00 | Demonstrate safe deletion</h2>
+<p>Return to <strong>Flight Desk</strong>, find <strong>SB 703</strong> and verify its flight number and date in the confirmation dialog.</p>
+<table>
+<thead>
+<tr>
+<th>Test</th>
+<th>What to do</th>
+<th>Expected result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>D6 · Decline deletion</td>
+<td>Click <strong>Delete flight → No</strong>.</td>
+<td>The row is still present. Selecting Delete alone does not remove it.</td>
+</tr>
+<tr>
+<td>D7 · Confirm deletion</td>
+<td>Select the same unused row, click <strong>Delete flight → Yes</strong>, and keep the search visible.</td>
+<td>Zero matching rows. The desktop test also checks that zero seat rows remain for that flight ID.</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>“This is our Delete operation. A passenger cancellation works differently. It updates the reservation to cancelled, releases the seat, and preserves its history. A staff member cannot delete a flight that already has booking history.”</p>
+</blockquote>
+</section><section class="page"><h2>18:00–20:00 | Show evidence, conclude and take questions</h2>
+<p>Return to this Markdown file. On the final-presentation rehearsal, <strong>17 backend tests passed</strong> and the <strong>desktop verifier passed D1–D7</strong> on temporary databases. The older exam reports record the results from their own earlier runs. If asked for evidence, show the rehearsal output or rerun the commands below.</p>
+<blockquote>
+<p>“We demonstrated all three objectives. Staff maintained a schedule entry, the passenger saw the same saved delay, and a confirmed reservation could be retrieved by its reference. SkyBot uses a simulated timetable and payment gateway. Thank you. We’re ready for your questions.”</p>
+</blockquote>
+<h3>Short answers for the defense</h3>
+<ul>
+<li><strong>Where is CRUD implemented?</strong> “The buttons are in <code>desktop.py</code>. They call <code>create_flight</code>, <code>list_flights</code>, <code>update_flight</code> and <code>delete_flight</code> in <code>schedule_service.py</code>. The admin routes in <code>main.py</code> expose those operations over HTTP.”</li>
+<li><strong>What happens if two passengers choose the same seat?</strong> “The booking transaction checks and reserves the seat. Our concurrency test sends two attempts for one seat and checks that only one succeeds.”</li>
+<li><strong>What happens if payment fails?</strong> “The transaction rolls back. Our failure test reads the seat afterward and checks that it is still open.”</li>
+<li><strong>Where did you use object-oriented programming?</strong> “Our FlightForm inherits from Qt’s QDialog and overrides accept. The same-city test showed exactly what that override does when someone presses Save.”</li>
+<li><strong>Why are there two interfaces?</strong> “Staff change the timetable on a trusted local workstation. Passengers use the browser to find seats and manage their own bookings.”</li>
+<li><strong>What is a limitation?</strong> “Each fare entry has its own seat inventory in this prototype. A production design could share one physical seat map across fare tiers.”</li>
+</ul>
+</section><section class="page"><h2>Before class | Pair checklist</h2>
+<ul>
+<li>Bring <strong>one printed copy of the instructor’s official rubric per pair</strong>. Download the rubric itself from Blackboard. This script and the instructions screenshot are separate from that rubric.</li>
+<li>Rehearse with both windows open and a demo passenger account signed in. In VS Code, open this Markdown file and press <strong>Ctrl+Shift+V</strong> to present its preview. PowerPoint is optional.</li>
+<li>Open <strong>Start Flight Desk.cmd</strong> from the project folder. For the browser, try <a href="http://127.0.0.1:8001/">SkyBot</a> first. If the page is offline, run the following commands and leave PowerShell open.</li>
+</ul>
+<pre><code class="language-powershell">cd C:\Users\yvonn\flight-booking-chatbot
+.\.venv-desk\Scripts\python.exe -m uvicorn main:app --port 8001
+</code></pre>
+<ul>
+<li>In a <strong>second PowerShell</strong> window in the same folder, run the checks below before class. Keep the output available. Both use isolated test databases.</li>
+</ul>
+<pre><code class="language-powershell">.\.venv-desk\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv-desk\Scripts\python.exe tests\verify_desktop.py
+</code></pre>
+<ul>
+<li><strong>If a button is disabled</strong>, select the matching row again. <strong>If the flight disappears</strong>, check the search text and status filter. <strong>If a deletion is blocked</strong>, use a fresh unbooked row. <strong>If free-form chat is offline</strong>, use the route, seat and payment buttons.</li>
+<li>Keep the <a href="CS26_Exam3_Buenviaje_Mangigo.md">desktop report and test-case table</a> and <a href="CS26_Exam3_Buenviaje_Mangigo.pdf">exam screenshots</a> ready as backup. The instructor permits joining class when it is another pair’s turn and says attendance will no longer be taken once presentations start.</li>
+</ul>
+</section></main>

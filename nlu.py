@@ -3,22 +3,18 @@ from datetime import datetime
 import json
 import os
 from typing import Any
-from openai import AsyncOpenAI, OpenAIError
+from openai import AsyncOpenAI
 
-from config import (
-    OPENROUTER_API_KEY,
-    OPENROUTER_BASE_URL,
-    OPENROUTER_FALLBACK_MODEL,
-    OPENROUTER_MODEL,
-    logger,
-)
+from config import GEMINI_API_KEY, GEMINI_MODEL, logger
 from tools import execute_tool
 from local_booking import Selection, handle_booking_control
 
 client = AsyncOpenAI(
-    base_url=OPENROUTER_BASE_URL,
-    api_key=OPENROUTER_API_KEY,
-)
+    base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+    timeout=30.0,
+    max_retries=1,
+    api_key=GEMINI_API_KEY,
+) if GEMINI_API_KEY else None
 
 # Per-session conversation history
 SESSION_MESSAGES: dict[str, list[dict[str, Any]]] = {}
@@ -36,30 +32,13 @@ SYSTEM_PROMPT = """You are SkyBot, a Philippine domestic flight booking agent. Y
 6. Be concise. Max 3 sentences per response unless showing flight results. No "How may I help you?" No "I am SkyBot, your Philippine domestic flight booking agent." Just talk.
 7. Use casual-professional tone. "Palawan's your best bet for swimming — El Nido and Coron are unreal. When are you heading?" NOT "Palawan offers a wider variety of islands and lagoons."
 8. If the user says "thank you" or "that's all," acknowledge and close: "Done. Safe travels. Ping me if plans change."
-9. Track context aggressively. If the user already said "from Davao," NEVER ask "where are you flying from" again. If they said "December," don't ask "what date" — use Dec 25 (the specific date they mentioned) or default to the nearest available.
+9. Keep the traveler's stated origin, destination, and requested date across turns. If the origin or date is unknown, ask for it. Treat a bare day number as a day in the travel month under discussion. When the traveler changes an airport or date, search again using the updated details.
 10. If the destination is a city without an airport, explain the nearest airport and transfer before searching. For Tagaytay, use Manila (MNL), then search Davao → Manila. Do not silently replace Tagaytay with Manila.
-11. After the user selects a seat, ask for a payment method and matching DEMO details in one message. Use only sandbox examples: GCash/Maya `09171234567 / OTP 123456`, Visa `4111111111111111 / 12/30 / 123`, Mastercard `5555555555554444 / 12/30 / 123`, or an over-the-counter payer name. Never ask for real payment credentials.
-
-## Example conversations (match this quality)
-
-User: "I don't know where to go, I want to swim"
-Bot: "Palawan. El Nido, Coron — it's the best swimming in the PH. When are you going?"
-
-User: "Dec 25"
-Bot: "Checking DAV to PPS for Dec 25... no direct flights that day. Dec 24 has 2 options. Want me to pull them up?"
-
-User: "Yes"
-Bot: "Here's Dec 24, DAV → PPS:
-  5J 1042  07:15 → 09:40  ₱2,150
-  PR 1208  13:30 → 15:55  ₱2,480
-First one's cheaper and gets you there by lunch. Want me to book it?"
-
-User: "What about Siargao instead?"
-Bot: "Siargao's more surf-focused — Cloud 9, Sugba. Less island-hopping than Palawan but still great for swimming. Direct from Davao, ~1h15m. Want me to check Dec 25 for DAV→IAO?"
+11. For a new booking, once the traveler picks a seat, call prepare_checkout with the selected fare's flight_id and seat. The app displays payment buttons and handles confirmation. Never request card numbers, OTPs, payer details, or a typed payment method. Use change_booking for rescheduling.
 
 ## Tool usage rules
 - Call `suggest_destination` when the user says "suggest," "recommend," "where should I go," or "I want to [activity]" (swimming, beaches, surfing, mountains, cool weather, budget, islands, food). Pick the top recommendation decisively instead of listing options.
-- If `search_flights` returns `no_schedule`, use its schedule bounds and suggested date. Do not repeatedly search earlier dates or silently move a holiday trip by weeks. Offer the latest published date or one direct alternative once.
+- When both airports are known, call search_flights for those exact airports, even when the traveler asks for a recommendation. Omit the date to look up upcoming direct departures. Use the timetable for all claims about routes. Only offer a connection if each leg and its timing have been verified. Keep the requested destination until the traveler chooses another one.
 - When `get_seat_map` is called, state the exact summary (e.g. "62 of 90 seats available. Tap a seat on the map to lock it."). Do NOT output a text list of available seat numbers (like "Row 1: 1A, 1B...") since the visual grid shows all seats.
 - Always use tools for flight searches, seat maps, bookings, cancellations, reschedules, history, and status. Never invent flight numbers, prices, or booking references.
 - Use ₱ for prices (e.g. ₱1,299) and 24h time format (e.g. 14:30). Never use exclamation marks."""
@@ -97,7 +76,7 @@ TOOLS: list[dict[str, Any]] = [
                         "description": "Fare tier: saver, flex, or business",
                     },
                 },
-                "required": ["departure", "destination", "date"],
+                "required": ["departure", "destination"],
             },
         },
     },
@@ -121,8 +100,8 @@ TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
-            "name": "book_flight",
-            "description": "Execute an atomic flight booking transaction (locks seat, processes payment, creates booking record)",
+            "name": "prepare_checkout",
+            "description": "Verify the chosen seat and open the clickable demo payment options for a new booking.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -134,19 +113,6 @@ TOOLS: list[dict[str, Any]] = [
                         "type": "string",
                         "description": "Selected seat number (e.g. '2C', '4A', '10B')",
                     },
-                    "fare_type": {
-                        "type": "string",
-                        "enum": ["saver", "flex", "business"],
-                        "default": "saver",
-                    },
-                    "payment_method": {
-                        "type": "string",
-                        "description": "Payment method: GCash, Maya, Visa, Mastercard, or over-the-counter",
-                    },
-                    "payment_details": {
-                        "type": "string",
-                        "description": "Sandbox-only details: GCash/Maya 09171234567 / OTP 123456; Visa 4111111111111111 / 12/30 / 123; Mastercard 5555555555554444 / 12/30 / 123; OTC payer name.",
-                    },
                     "passengers": {
                         "type": "integer",
                         "default": 1,
@@ -156,7 +122,7 @@ TOOLS: list[dict[str, Any]] = [
                         "description": "Passenger name if known from conversation",
                     },
                 },
-                "required": ["flight_id", "seat", "fare_type", "payment_method", "passengers"],
+                "required": ["flight_id", "seat"],
             },
         },
     },
@@ -271,7 +237,7 @@ TOOLS: list[dict[str, Any]] = [
                 "properties": {
                     "origin": {
                         "type": "string",
-                        "description": "Origin city or airport code (e.g. MNL, DAV, CEB). Defaults to MNL if not yet mentioned.",
+                        "description": "Traveler's departure city or airport code. Ask if unknown.",
                     },
                     "interest": {
                         "type": "string",
@@ -315,6 +281,9 @@ def extract_cards(tool_outputs: list[tuple[str, dict[str, Any]]]) -> dict[str, A
         if not isinstance(res, dict):
             continue
 
+        if res.get("alternatives") and res.get("fare_type") == "Saver" and res.get("passengers") == 1:
+            cards["search_alternatives"] = res["alternatives"]
+
         if "flights" in res and isinstance(res["flights"], list) and len(res["flights"]) > 0:
             cards["flight_results"] = res["flights"][:6]
             state = "SELECTING"
@@ -326,6 +295,10 @@ def extract_cards(tool_outputs: list[tuple[str, dict[str, Any]]]) -> dict[str, A
                 state = "CONFIRMING"
             else:
                 state = "SELECTING_SEAT"
+
+        if func_name == "prepare_checkout" and res.get("checkout"):
+            state = "CONFIRMING"
+            cards.pop("seat_map", None)
 
         if "booking_history" in res and isinstance(res["booking_history"], list):
             cards["booking_history"] = res["booking_history"]
@@ -387,6 +360,8 @@ def _compact_tool_result_for_llm(func_name: str, result: dict[str, Any]) -> dict
             "schedule_start": result.get("schedule_start"),
             "schedule_end": result.get("schedule_end"),
             "suggested_date": result.get("suggested_date"),
+            "message": result.get("message"),
+            "alternatives": result.get("alternatives", []),
             "flights": compact_flights,
         }
 
@@ -440,30 +415,14 @@ def _compact_tool_result_for_llm(func_name: str, result: dict[str, Any]) -> dict
     return result
 
 
-async def _call_openrouter_with_fallback(
+async def _call_gemini(
     messages: list[dict[str, Any]],
     use_tools: bool = True,
 ):
-    models_to_try = dict.fromkeys(filter(None, (OPENROUTER_MODEL, OPENROUTER_FALLBACK_MODEL)))
-    last_error: Exception | None = None
-
-    for model_name in models_to_try:
-        try:
-            is_free = model_name.endswith(":free")
-            kwargs: dict[str, Any] = {
-                "model": model_name,
-                "messages": messages,
-                "temperature": 0.2,
-                "max_tokens": 500 if is_free else 120,
-            }
-            if use_tools:
-                kwargs["tools"] = TOOLS
-            return await client.chat.completions.create(**kwargs)
-        except OpenAIError as exc:
-            last_error = exc
-            logger.warning("OpenRouter call failed for model=%s: %s", model_name, exc)
-
-    raise last_error or RuntimeError("All OpenRouter models failed.")
+    kwargs = {"tools": TOOLS} if use_tools else {}
+    return await client.chat.completions.create(
+        model=GEMINI_MODEL, messages=messages, max_tokens=2048, **kwargs
+    )
 
 
 def _fallback_reply_from_tools(tool_outputs: list[tuple[str, dict[str, Any]]]) -> str:
@@ -479,6 +438,8 @@ def _fallback_reply_from_tools(tool_outputs: list[tuple[str, dict[str, Any]]]) -
         tp = res["top_pick"]
         return f"{tp['destination']} ({tp['code']}) is your best bet — {tp['reason']} When are you heading?"
     if func_name == "search_flights":
+        if res.get("status") == "route_dates":
+            return res["message"]
         flights = res.get("flights") or []
         if not flights:
             return str(res.get("error") or "No published flights were found for that date.")
@@ -509,7 +470,7 @@ async def process_message(
     session_id: str, user_message: str, conversation_id: str | None = None
 ) -> dict[str, Any]:
     """
-    Send user message + conversation history + tool definitions to OpenRouter,
+    Send user message + conversation history + tool definitions to Gemini,
     execute any requested tools in `tools.py`, and return the LLM's natural-language response
     along with structured UI cards.
     """
@@ -523,6 +484,12 @@ async def process_message(
             cards["state"] = state
         history.extend([{"role": "user", "content": user_message}, {"role": "assistant", "content": reply}])
         return {"reply": reply, "structured_data": cards, **cards}
+
+    if client is None:
+        return {
+            "reply": "Gemini chat needs an API key. You can still choose a route above to book a flight or open My Bookings.",
+            "state": "IDLE",
+        }
 
     delay_sec = float(os.getenv("SKYBOT_THINKING_DELAY", "0.8"))
     if delay_sec > 0:
@@ -538,7 +505,7 @@ async def process_message(
         # Allow up to 3 tool-calling rounds in case the LLM chains tools (e.g., search_flights -> get_seat_map)
         reply = ""
         for _round in range(3):
-            response = await _call_openrouter_with_fallback(
+            response = await _call_gemini(
                 messages=[{"role": "system", "content": sys_prompt}] + messages,
                 use_tools=True,
             )
@@ -552,17 +519,8 @@ async def process_message(
             assistant_tool_msg: dict[str, Any] = {
                 "role": "assistant",
                 "content": msg.content or "",
-                "tool_calls": [
-                    {
-                        "id": tc.id,
-                        "type": "function",
-                        "function": {
-                            "name": tc.function.name,
-                            "arguments": tc.function.arguments,
-                        },
-                    }
-                    for tc in msg.tool_calls
-                ],
+                # Gemini can attach a thought signature to a tool call. Echo it on the next turn.
+                "tool_calls": [tc.model_dump(exclude_none=True) for tc in msg.tool_calls],
             }
             messages.append(assistant_tool_msg)
 
@@ -573,7 +531,10 @@ async def process_message(
                 except json.JSONDecodeError:
                     func_args = {}
 
-                result = await execute_tool(func_name, func_args, session_id=session_id)
+                if func_name not in {tool["function"]["name"] for tool in TOOLS}:
+                    result = {"status": "error", "error": "Unknown chat tool."}
+                else:
+                    result = await execute_tool(func_name, func_args, session_id=session_id)
                 tool_outputs.append((func_name, result))
                 compact_result = _compact_tool_result_for_llm(func_name, result)
                 messages.append(
@@ -583,9 +544,17 @@ async def process_message(
                         "content": json.dumps(compact_result),
                     }
                 )
+            if func_name == "prepare_checkout" and "checkout" in result:
+                reply = result["message"]
+                break
+            # A single unsuccessful search already contains the verified options.
+            # Return them directly so the model cannot invent dates on a second pass.
+            if len(msg.tool_calls) == 1 and func_name == "search_flights" and result.get("status") in {"no_schedule", "route_dates"}:
+                reply = result.get("error") or result["message"]
+                break
         else:
             # Final pass without tools if max tool rounds reached
-            response2 = await _call_openrouter_with_fallback(
+            response2 = await _call_gemini(
                 messages=[{"role": "system", "content": sys_prompt}] + messages,
                 use_tools=False,
             )
@@ -596,7 +565,7 @@ async def process_message(
             raw_reply = _fallback_reply_from_tools(tool_outputs)
         clean_reply = raw_reply.replace("!", ".")
     except Exception as exc:
-        logger.exception("OpenRouter tool-calling failed for session=%s: %s", session_id, exc)
+        logger.exception("Gemini tool-calling failed for session=%s: %s", session_id, exc)
         if not tool_outputs:
             return {
                 "reply": "Free-form chat is temporarily unavailable. Choose a route above to search the timetable, or select My Bookings to view reservations.",
@@ -608,7 +577,21 @@ async def process_message(
         messages = history + [{"role": "user", "content": user_message}]
 
     messages.append({"role": "assistant", "content": clean_reply})
-    LOCAL_SELECTIONS.pop(key, None)
+    for name, result in tool_outputs:
+        if name == "search_flights" and result.get("passengers", 1) == 1:
+            LOCAL_SELECTIONS[key] = Selection.from_flights(result.get("flights", []))
+        elif name == "prepare_checkout" and "checkout" in result:
+            LOCAL_SELECTIONS[key] = Selection.from_checkout(result["checkout"])
+        elif name == "get_seat_map" and result.get("seat_map"):
+            selection = LOCAL_SELECTIONS.get(key)
+            fid = result["seat_map"]["flight_id"]
+            if selection and fid in selection.fares:
+                selection.flight_id = fid
+                selection.seat = selection.method = selection.example = ""
+            else:
+                LOCAL_SELECTIONS.pop(key, None)
+        elif name != "get_seat_map":
+            LOCAL_SELECTIONS.pop(key, None)
     history[:] = messages
     cards = extract_cards(tool_outputs)
     return {"reply": clean_reply, "structured_data": cards, **cards}

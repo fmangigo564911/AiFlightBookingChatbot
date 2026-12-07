@@ -4,15 +4,17 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 
 from config import format_php, normalize_city
-from tools import book_flight, get_booking, get_booking_history, get_seat_map, search_flights
+from tools import book_flight, get_booking, get_booking_history, get_seat_map, prepare_checkout, search_flights
 
 
 ROUTE = re.compile(
-    r"(?:(?:search(?: for)?|find|show)(?: me)?\s+)?(?:flights?\s+)?(?:from\s+)?"
-    r"(?P<origin>[a-z ]+?)\s+(?:to|→)\s+(?P<destination>[a-z ]+?)\s+(?:on\s+)?"
+    r"(?:(?:can|could|would) you\s+)?(?:please\s+)?"
+    r"(?:(?:search(?: for)?|find|show|suggest|recommend)(?: me)?\s+)?"
+    r"(?:(?:a |the )?(?:direct )?(?:flights?|routes?)\s+)?(?:(?:from|for)\s+)?"
+    r"(?P<origin>[a-z ]+?)\s+(?:to|→)\s+(?P<destination>[a-z ]+?)(?:\s+(?:on\s+)?"
     r"(?P<date>today|tomorrow|day after tomorrow|\d{4}-\d{1,2}-\d{1,2}|"
     r"(?:next )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|"
-    r"[a-z]{3,9} \d{1,2}(?:,? \d{4})?)[.!?]?", re.I
+    r"[a-z]{3,9} \d{1,2}(?:,? \d{4})?))?[.!?]?", re.I
 )
 FARE = re.compile(r"Select flight .+ \(ID (\d+)\) (Saver|Flex|Business)", re.I)
 SEAT = re.compile(r"Select seat ([1-9]\d*[A-F]) on flight .+ \(ID (\d+)\)", re.I)
@@ -27,6 +29,21 @@ class Selection:
     seat: str = ""
     method: str = ""
     example: str = ""
+    user_name: str | None = None
+
+    @classmethod
+    def from_flights(cls, flights):
+        selection = cls()
+        for flight in flights[:6]:
+            for tier, fid in flight["tier_flight_ids"].items():
+                selection.fares[fid] = (tier, flight["fares"].get(tier), flight["flight_number"])
+        return selection
+
+    @classmethod
+    def from_checkout(cls, details):
+        fid = details["flight_id"]
+        fare = (details["fare_type"], details["price"], details["flight_number"])
+        return cls(fares={fid: fare}, flight_id=fid, seat=details["seat"], user_name=details["user_name"])
 
 
 def _date_arg(value):
@@ -50,16 +67,16 @@ async def handle_booking_control(message, user_id, key, selections):
     message = message.strip()
     route = ROUTE.fullmatch(message)
     if route and normalize_city(route["origin"]) and normalize_city(route["destination"]):
-        selection = selections[key] = Selection()
+        selections.pop(key, None)
         origin, destination = route["origin"], route["destination"]
-        result = await search_flights(origin, destination, _date_arg(route["date"]))
+        result = await search_flights(origin, destination, _date_arg(route["date"]) if route["date"] else None)
+        if result.get("status") == "route_dates":
+            return "search_flights", result, result["message"], "SELECTING"
         prefix = ""
-        if result.get("suggested_date"):
+        if result.get("suggested_date") and result["suggested_date"] > result["date"]:
             prefix = f"No departures on {result['date']}. "
             result = await search_flights(origin, destination, result["suggested_date"])
-        for flight in result.get("flights", [])[:6]:
-            for tier, fid in flight["tier_flight_ids"].items():
-                selection.fares[fid] = (tier, flight["fares"].get(tier), flight["flight_number"])
+        selections[key] = Selection.from_flights(result.get("flights", []))
         reply = result.get("error") or f"{prefix}Showing {result['departure_code']} → {result['destination_code']} on {result['date']}. Choose a fare to see seats."
         return "search_flights", result, reply, None
 
@@ -92,21 +109,23 @@ async def handle_booking_control(message, user_id, key, selections):
     fid = selection.flight_id
     tier, price, number = selection.fares[fid]
     seat = SEAT.fullmatch(message)
-    if seat and int(seat[2]) == fid:
+    typed = re.fullmatch(r"(?:seat\s+)?([1-9]\d*[A-F])", message, re.I)
+    if (seat and int(seat[2]) == fid) or typed:
         selection.seat, selection.method, selection.example = "", "", ""
-        result = await get_seat_map(fid)
-        inventory = result.get("seat_map", {}).get("seats", [])
-        if not any(s["seat_number"] == seat[1].upper() and not s["is_booked"] for s in inventory):
-            return "get_seat_map", result, result.get("error") or "That seat is unavailable. Choose an open seat.", None
-        selection.seat = seat[1].upper()
-        reply = f"{number} · Seat {selection.seat} · {tier.title()} · {format_php(price)}. Choose a demo payment method."
-        return "", {}, reply, "CONFIRMING"
+        result = await prepare_checkout(fid, (seat or typed)[1], user_name=selection.user_name)
+        if "checkout" not in result:
+            return "prepare_checkout", result, result["error"], None
+        selection.seat = result["checkout"]["seat"]
+        return "prepare_checkout", result, result["message"], "CONFIRMING"
     if message.casefold() == "go back":
         selection.seat, selection.method, selection.example = "", "", ""
         result = await get_seat_map(fid)
         return "get_seat_map", result, result.get("error") or "Choose another open seat.", None
     if not selection.seat:
         return None
+    if message.casefold() == "change payment method":
+        selection.method = selection.example = ""
+        return "", {}, f"Choose a demo payment method for seat {selection.seat}.", "CONFIRMING"
 
     method = METHODS.get(message.casefold())
     if method:
@@ -114,10 +133,11 @@ async def handle_booking_control(message, user_id, key, selections):
         selection.method, selection.example = method, result.get("payment_example", "")
         if not selection.example:
             return "book_flight", result, result["error"], None
-        return "", {}, f"Book {number}, seat {selection.seat}, for {format_php(price)} via simulated {method}? Type **Confirm demo payment** to use the sample payment details.", "AWAITING_PAYMENT"
+        return "", {}, f"Book {number}, seat {selection.seat}, for {format_php(price)} via simulated {method}? Select **Confirm demo payment** to finish.", "AWAITING_PAYMENT"
     if message.casefold() == "confirm demo payment" and selection.example:
         example, selection.example = selection.example, ""
-        result = await book_flight(fid, selection.seat, tier, selection.method, example, session_id=user_id)
+        result = await book_flight(fid, selection.seat, tier, selection.method, example,
+                                   user_name=selection.user_name, session_id=user_id)
         booking = result.get("booking_confirmation")
         if booking:
             if selections.get(key) is selection:
